@@ -1,0 +1,55 @@
+export default {
+  async fetch(request, env) {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type"
+    };
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { headers: cors });
+    }
+
+    if (request.method !== "POST") {
+      return new Response("Noctis helper is awake.", { headers: cors });
+    }
+
+    try {
+      const body = await request.json();
+      const messages = body.messages || [];
+      const persona = body.persona || "You are Luna, a playful, cozy late-night companion. Keep replies short and warm.";
+
+      const contents = messages.map(function (m) {
+        return {
+          role: m.role === "assistant" ? "model" : "user",
+          parts: [{ text: m.content }]
+        };
+      });
+
+      const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + env.GEMINI_API_KEY;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: persona }] },
+          contents: contents
+        })
+      });
+
+      const data = await res.json();
+      const reply = data.candidates && data.candidates[0] && data.candidates[0].content.parts[0].text
+        ? data.candidates[0].content.parts[0].text
+        : "Hmm, I got nothing back. Try again?";
+
+      return new Response(JSON.stringify({ reply: reply }), {
+        headers: Object.assign({ "Content-Type": "application/json" }, cors)
+      });
+    } catch (err) {
+      return new Response(JSON.stringify({ reply: "Something broke on my side." }), {
+        status: 500,
+        headers: Object.assign({ "Content-Type": "application/json" }, cors)
+      });
+    }
+  }
+};
